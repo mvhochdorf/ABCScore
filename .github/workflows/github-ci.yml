@@ -1,0 +1,87 @@
+#------------------------------------------------------------------------------
+# Prüfen und veröffentlichen: Lint, Formatierung, Typen, Tests und Build bei
+# jedem Push auf main. Ist alles grün, wird die Seite auf GitHub Pages
+# veröffentlicht.
+#
+# Einmalig im Repository einstellen:
+# Settings - Pages - Build and deployment - Source: "GitHub Actions".
+#------------------------------------------------------------------------------
+name: Prüfen und veröffentlichen
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches:
+      - working
+  workflow_dispatch:
+
+# Nie zwei Veröffentlichungen gleichzeitig; eine laufende wird zu Ende geführt.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ./website
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: website/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm run test
+
+      # Must run BEFORE the build: it reports the sub path the site is served
+      # from (e.g. "/ABCScore"), which the build needs.
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v6
+
+      - name: Build Next.js (static export)
+        run: npm run build
+        env:
+          NEXT_PUBLIC_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: website/out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

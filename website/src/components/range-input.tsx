@@ -22,14 +22,20 @@ type RangeInputProps = {
 const KNOB_WIDTH = 16;
 /** How far from the middle of the knob a finger still takes hold of it. */
 const GRAB_RADIUS = 24;
+/** How far a finger has to travel before it is clear where it is going. */
+const DRAG_START = 6;
+
+/** A finger that touched the knob and has not shown yet where it is going. */
+type Touch = { x: number; y: number };
 
 /**
  * A range input for mouse, keyboard and touch.
  *
  * @remarks
- * A finger has to start on the knob to move it. A touch anywhere else on
- * the track is left to the page, so that scrolling over a slider does not
- * change its value. Mouse and keyboard work as usual.
+ * A finger has to start on the knob and drag it sideways to move it. A
+ * touch anywhere else on the track, and one that goes up or down, is left
+ * to the page, so that scrolling over a slider does not change its value.
+ * Mouse and keyboard work as usual.
  */
 export function RangeInput({
   value,
@@ -42,16 +48,35 @@ export function RangeInput({
 }: RangeInputProps): ReactElement {
   /** Whether the gesture going on may change the value. */
   const armed = useRef(true);
+  /** The finger on the knob, as long as it may still be scrolling. */
+  const undecided = useRef<Touch | null>(null);
 
   function takeHold(event: PointerEvent<HTMLInputElement>): void {
-    armed.current =
-      event.pointerType !== "touch" ||
+    const finger = event.pointerType === "touch";
+    const onKnob =
       Math.abs(event.clientX - knobCentre(event.currentTarget, value)) <=
-        GRAB_RADIUS;
+      GRAB_RADIUS;
+    armed.current = !finger;
+    undecided.current =
+      finger && onKnob ? { x: event.clientX, y: event.clientY } : null;
+  }
+
+  /** Takes a finger for dragging once it clearly goes sideways. */
+  function follow(event: PointerEvent<HTMLInputElement>): void {
+    const start = undecided.current;
+    if (start) {
+      const across = Math.abs(event.clientX - start.x);
+      const along = Math.abs(event.clientY - start.y);
+      if (Math.max(across, along) >= DRAG_START) {
+        armed.current = across > along;
+        undecided.current = null;
+      }
+    }
   }
 
   function letGo(): void {
     armed.current = true;
+    undecided.current = null;
   }
 
   return (
@@ -63,6 +88,7 @@ export function RangeInput({
       value={value}
       disabled={disabled}
       onPointerDown={takeHold}
+      onPointerMove={follow}
       onPointerUp={letGo}
       onPointerCancel={letGo}
       onChange={(event) => {

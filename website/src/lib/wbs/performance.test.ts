@@ -75,8 +75,8 @@ describe("perform", () => {
 
   it("makes an unpractised group play wrong notes", () => {
     expect(share(play({ practice: 1 }), "wrong")).toBe(0);
-    expect(share(play({ practice: 0 }), "wrong")).toBeGreaterThan(0.04);
-    expect(share(play({ practice: 0 }), "wrong")).toBeLessThan(0.2);
+    expect(share(play({ practice: 0 }), "wrong")).toBeGreaterThan(0.12);
+    expect(share(play({ practice: 0 }), "wrong")).toBeLessThan(0.3);
   });
 
   it("lets the cold pull the pitch down", () => {
@@ -718,11 +718,11 @@ describe("blendConditions", () => {
     intonation: [1, 0.5],
   };
 
-  it("starts at the old conditions and ends at the new ones", () => {
-    expect(blendConditions(dry, storm, 0)).toEqual({
-      ...dry,
-      intonation: [1, 1],
-    });
+  it("starts at the old weather and ends at the new conditions", () => {
+    const start = blendConditions(dry, storm, 0);
+    expect(start.precipitation).toBe(dry.precipitation);
+    expect(start.wind).toBe(dry.wind);
+    expect(start.temperature).toBe(dry.temperature);
     expect(blendConditions(dry, storm, 1)).toEqual(storm);
   });
 
@@ -731,14 +731,19 @@ describe("blendConditions", () => {
     expect(half.precipitation).toBeCloseTo(0.5);
     expect(half.wind).toBeCloseTo(0.25);
     expect(half.temperature).toBeCloseTo(0);
-    expect(half.intonation[1]).toBeCloseTo(0.75);
   });
 
-  it("lets pressure, practice and intonation run ahead of the weather", () => {
-    const loud: Conditions = { ...storm, pressure: 1, practice: 0 };
-    const early = blendConditions(dry, loud, 0.25, 1);
+  it("sets what the players do at once", () => {
+    const loud: Conditions = {
+      ...storm,
+      pressure: 1,
+      practice: 0,
+      alcohol: 2,
+    };
+    const early = blendConditions(dry, loud, 0.25);
     expect(early.pressure).toBe(1);
     expect(early.practice).toBe(0);
+    expect(early.alcohol).toBe(2);
     expect(early.intonation).toEqual([1, 0.5]);
     expect(early.precipitation).toBeCloseTo(0.25);
     expect(early.wind).toBeCloseTo(0.125);

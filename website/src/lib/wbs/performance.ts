@@ -61,39 +61,27 @@ export const DEFAULT_INTONATION = 1;
 /**
  * The conditions on the way from one setting to another.
  *
+ * @remarks
+ * Only the weather takes its time. What the players do themselves -
+ * pressure, practice, wine and intonation - is there at once.
+ *
  * @param from - the conditions the change started from
  * @param to - the conditions that were set
- * @param share - how far the change has come, from 0 (not at all) to 1
- * @param quickShare - how far it has come with what the players do at
- *   once, pressure, practice and intonation - as far as everything else if
- *   left out
- * @returns every value that far between the two - a voice whose intonation
- *   only one side sets counts as unset on the other
+ * @param share - how far the weather has come, from 0 (not at all) to 1
+ * @returns the new conditions with the weather that far between the two
  */
 export function blendConditions(
   from: Conditions,
   to: Conditions,
   share: number,
-  quickShare = share,
 ): Conditions {
   const mix = (start: number, end: number): number =>
     start + (end - start) * clamp(share);
-  const quick = (start: number, end: number): number =>
-    start + (end - start) * clamp(quickShare);
-  const voices = Math.max(from.intonation.length, to.intonation.length);
   return {
-    pressure: quick(from.pressure, to.pressure),
-    practice: quick(from.practice, to.practice),
-    alcohol: mix(from.alcohol, to.alcohol),
+    ...to,
     temperature: mix(from.temperature, to.temperature),
     precipitation: mix(from.precipitation, to.precipitation),
     wind: mix(from.wind, to.wind),
-    intonation: Array.from({ length: voices }, (_, voice) =>
-      quick(
-        from.intonation[voice] ?? DEFAULT_INTONATION,
-        to.intonation[voice] ?? DEFAULT_INTONATION,
-      ),
-    ),
   };
 }
 
@@ -148,9 +136,9 @@ const LOUD_RANGE = 0.9;
  */
 const SOUND_SHARE = 0.5;
 /** Share of wrong notes per missing practice that is heard. */
-const WRONG_NOTES = 0.175;
+const WRONG_NOTES = 0.4;
 const WRONG_NOTES_PER_MILLE = 0.04;
-const CRACKS_UNPRACTISED = 0.03;
+const CRACKS_UNPRACTISED = 0.045;
 const CRACKS_COLD = 0.04;
 const CRACK_LENGTH = 0.6;
 

@@ -101,10 +101,8 @@ type SimulatorProps = {
 };
 
 const PERCENT = 100;
-/** How long changed weather, wine and practice take to set in fully. */
+/** How long changed weather takes to set in fully. */
 const EASE_MILLISECONDS = 4000;
-/** How long tempo, pressure, practice and intonation take: the players just do it. */
-const QUICK_EASE_MILLISECONDS = 1000;
 /** How often the stage follows the conditions on their way. */
 const EASE_STEP_MILLISECONDS = 200;
 /** Smallest change of the position worth drawing. */
@@ -754,39 +752,32 @@ export function Simulator({ tunes }: SimulatorProps): ReactElement {
   }
 
   /**
-   * A new setup sets in on stage and in the sound: the weather, the wine
-   * and the practice over a few seconds, what the players just do - tempo,
-   * pressure, practice and intonation - much faster.
+   * A new setup sets in on stage and in the sound: the weather over a few
+   * seconds, what the players do themselves - tempo, pressure, practice,
+   * wine and intonation - at once.
    */
   function easeTo(from: Setup, to: Setup): void {
     const startedAt = rightNow();
-    const lasting = sameSurroundings(from.conditions, to.conditions)
-      ? QUICK_EASE_MILLISECONDS
-      : EASE_MILLISECONDS;
-    if (easeTimer.current) {
-      clearInterval(easeTimer.current);
+    const blended = (share: number): Setup => ({
+      tempo: to.tempo,
+      conditions: blendConditions(from.conditions, to.conditions, share),
+    });
+    endEasing();
+    if (!sameWeather(from.conditions, to.conditions)) {
+      easingRef.current = blended(0);
+      setEasing(easingRef.current);
+      easeTimer.current = setInterval(() => {
+        const passed = rightNow() - startedAt;
+        if (passed >= EASE_MILLISECONDS) {
+          endEasing();
+        } else {
+          easingRef.current = blended(passed / EASE_MILLISECONDS);
+          setEasing(easingRef.current);
+        }
+        followEasing();
+      }, EASE_STEP_MILLISECONDS);
     }
-    easingRef.current = from;
-    setEasing(from);
-    easeTimer.current = setInterval(() => {
-      const passed = rightNow() - startedAt;
-      if (passed >= lasting) {
-        endEasing();
-      } else {
-        const quickShare = Math.min(1, passed / QUICK_EASE_MILLISECONDS);
-        easingRef.current = {
-          tempo: from.tempo + (to.tempo - from.tempo) * quickShare,
-          conditions: blendConditions(
-            from.conditions,
-            to.conditions,
-            passed / EASE_MILLISECONDS,
-            quickShare,
-          ),
-        };
-        setEasing(easingRef.current);
-      }
-      followEasing();
-    }, EASE_STEP_MILLISECONDS);
+    followEasing();
   }
 
   /** Whatever interrupts the group ends its bow. */
@@ -891,7 +882,7 @@ export function Simulator({ tunes }: SimulatorProps): ReactElement {
     const before = currentSetup();
     remember({ tempo: next.tempo, conditions: next.conditions });
     setupRef.current = next;
-    // Nothing is there at once - the sound follows the setup step by step.
+    // The weather is not there at once - the sound follows it step by step.
     easeTo(before, next);
   }
 
@@ -1281,13 +1272,9 @@ function sameSetup(setup: Setup, other: Setup): boolean {
   );
 }
 
-/**
- * Whether two sets of conditions differ at most in what the players do at
- * once - the weather and the wine are the same.
- */
-function sameSurroundings(mine: Conditions, theirs: Conditions): boolean {
+/** Whether the weather of two sets of conditions is the same. */
+function sameWeather(mine: Conditions, theirs: Conditions): boolean {
   return (
-    mine.alcohol === theirs.alcohol &&
     mine.temperature === theirs.temperature &&
     mine.precipitation === theirs.precipitation &&
     mine.wind === theirs.wind

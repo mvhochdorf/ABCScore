@@ -922,7 +922,7 @@ export function Simulator({ tunes }: SimulatorProps): ReactElement {
           Der Weihnachtsbläser-Simulator
         </h1>
         <Link href="/" className="text-accent text-sm hover:underline">
-          Zu den Noten
+          zum Noteneditor
         </Link>
         <ThemeToggle />
       </header>

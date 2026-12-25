@@ -5,10 +5,25 @@
  */
 import { describe, expect, it } from "vitest";
 import type { Tune } from "./tune-library";
-import { searchTunes, sortTunes, tunesOfFile } from "./tune-library";
+import {
+  fileNameFor,
+  newTuneAbc,
+  replaceTune,
+  searchTunes,
+  sortTunes,
+  tunesOfFile,
+  tuneTree,
+} from "./tune-library";
 
 function tune(title: string, composer = "", fileName = "file.abc"): Tune {
-  return { id: `${fileName}#${title}`, fileName, title, composer, abc: "" };
+  return {
+    id: `${fileName}#${title}`,
+    fileName,
+    index: 0,
+    title,
+    composer,
+    abc: "",
+  };
 }
 
 describe("tunesOfFile", () => {
@@ -18,6 +33,7 @@ describe("tunesOfFile", () => {
       {
         id: "a.abc#0",
         fileName: "a.abc",
+        index: 0,
         title: "Scale",
         composer: "Me",
         abc: "X:1\nT:Scale\nC:Me\nK:C\nCDEF|\n",
@@ -84,6 +100,89 @@ describe("sortTunes", () => {
       "Abend",
       "Ärger",
       "Zum Schluss",
+    ]);
+  });
+});
+
+describe("replaceTune", () => {
+  const file = "% my tunes\nX:1\nT:One\nK:C\nC |]\n\nX:2\nT:Two\nK:C\nD |]\n";
+
+  it("replaces one tune and leaves the rest alone", () => {
+    expect(replaceTune(file, 0, "X:1\nT:Uno\nK:C\nE |]\n")).toBe(
+      "% my tunes\nX:1\nT:Uno\nK:C\nE |]\n\nX:2\nT:Two\nK:C\nD |]\n",
+    );
+    expect(replaceTune(file, 1, "X:2\nT:Due\nK:C\nF |]")).toBe(
+      "% my tunes\nX:1\nT:One\nK:C\nC |]\n\nX:2\nT:Due\nK:C\nF |]\n",
+    );
+  });
+
+  it("gives back tunes the library reads the same way", () => {
+    const changed = replaceTune(file, 1, "X:2\nT:Due\nK:C\nF |]\n");
+    expect(tunesOfFile("a.abc", changed).map((tune) => tune.title)).toEqual([
+      "One",
+      "Due",
+    ]);
+  });
+
+  it("replaces a file without a tune number as a whole", () => {
+    expect(replaceTune("K:C\nC |]\n", 0, "K:C\nD |]")).toBe("K:C\nD |]\n");
+  });
+});
+
+describe("fileNameFor", () => {
+  it("makes a plain file name of a title", () => {
+    expect(fileNameFor("Süßer die Glocken!", [])).toBe("su-er-die-glocken.abc");
+    expect(fileNameFor("  ", [])).toBe("stueck.abc");
+  });
+
+  it("avoids names that are taken", () => {
+    expect(fileNameFor("Lied", ["lied.abc", "Lied-2.abc"])).toBe("lied-3.abc");
+  });
+});
+
+describe("newTuneAbc", () => {
+  it("is a tune the library can read", () => {
+    const [tune] = tunesOfFile("neu.abc", newTuneAbc(" Mein Lied "));
+    expect(tune.title).toBe("Mein Lied");
+  });
+});
+
+describe("tuneTree", () => {
+  it("arranges files in their folders, sorted like an explorer", () => {
+    const tree = tuneTree([
+      tune("Zwei", "", "b.abc"),
+      tune("Tief", "", "advent/alt/x.abc"),
+      tune("Zehn", "", "advent/10.abc"),
+      tune("Neun", "", "advent/9.abc"),
+    ]);
+    expect(tree.files.map((file) => file.name)).toEqual(["b.abc"]);
+    expect(tree.folders.map((folder) => folder.path)).toEqual(["advent/"]);
+    const advent = tree.folders[0];
+    expect(advent.files.map((file) => file.name)).toEqual(["9.abc", "10.abc"]);
+    expect(advent.folders[0].path).toBe("advent/alt/");
+    expect(advent.folders[0].files[0].path).toBe("advent/alt/x.abc");
+  });
+
+  it("shows empty folders too", () => {
+    const tree = tuneTree(
+      [tune("Eins", "", "a/x.abc")],
+      ["a/", "a/leer/", "neu/"],
+    );
+    expect(tree.folders.map((folder) => folder.path)).toEqual(["a/", "neu/"]);
+    expect(tree.folders[0].folders[0].path).toBe("a/leer/");
+    expect(tree.folders[0].files).toHaveLength(1);
+  });
+
+  it("keeps the tunes of one file together, in the order of the file", () => {
+    const [first, second] = tunesOfFile(
+      "heft.abc",
+      "X:1\nT:Zuletzt\nK:C\nC|\nX:2\nT:Anfang\nK:C\nD|\n",
+    );
+    const tree = tuneTree([second, first]);
+    expect(tree.files).toHaveLength(1);
+    expect(tree.files[0].tunes.map((entry) => entry.title)).toEqual([
+      "Zuletzt",
+      "Anfang",
     ]);
   });
 });

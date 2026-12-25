@@ -7,6 +7,8 @@
 
 import type { ReactElement } from "react";
 import { useSyncExternalStore } from "react";
+import type { MessageKey } from "@/lib/i18n/messages";
+import { useTranslation } from "@/lib/i18n/use-translation";
 import type { Theme } from "@/lib/theme";
 import {
   chooseTheme,
@@ -17,9 +19,9 @@ import {
 } from "@/lib/theme";
 
 /** What the button says in each colour scheme. */
-const LABELS: Record<Theme, string> = {
-  light: "Hell - auf Dunkel umschalten",
-  dark: "Dunkel - auf Hell umschalten",
+const LABELS: Record<Theme, MessageKey> = {
+  light: "settings.theme.switchToDark",
+  dark: "settings.theme.switchToLight",
 };
 
 /**
@@ -28,13 +30,14 @@ const LABELS: Record<Theme, string> = {
  * follows the system.
  */
 export function ThemeToggle(): ReactElement {
+  const t = useTranslation();
   const theme = useSyncExternalStore(subscribeTheme, readTheme, serverTheme);
   return (
     <button
       type="button"
       onClick={() => chooseTheme(otherTheme(theme))}
-      title={LABELS[theme]}
-      aria-label={LABELS[theme]}
+      title={t(LABELS[theme])}
+      aria-label={t(LABELS[theme])}
       className="text-ink-soft hover:bg-line/50 hover:text-ink shrink-0 rounded-md p-2 transition-colors"
     >
       <svg

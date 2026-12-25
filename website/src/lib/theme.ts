@@ -8,6 +8,9 @@
 /** The two colour schemes. */
 export type Theme = "light" | "dark";
 
+/** What the user can choose: one of the schemes, or what the system says. */
+export type ThemeChoice = Theme | "system";
+
 const STORAGE_KEY = "abcscore-theme";
 const SYSTEM_DARK = "(prefers-color-scheme: dark)";
 
@@ -50,6 +53,38 @@ export function readTheme(): Theme {
     chosen = load();
   }
   return chosen ?? (window.matchMedia(SYSTEM_DARK).matches ? "dark" : "light");
+}
+
+/**
+ * What the user chose - for `useSyncExternalStore`.
+ *
+ * @returns the chosen scheme, or "system" while the system decides
+ */
+export function readThemeChoice(): ThemeChoice {
+  readTheme();
+  return chosen ?? "system";
+}
+
+/**
+ * The choice where there is no browser.
+ *
+ * @returns "system"
+ */
+export function serverThemeChoice(): ThemeChoice {
+  return "system";
+}
+
+/** Forgets the choice of the user: the page follows the system again. */
+export function followSystemTheme(): void {
+  loaded = true;
+  chosen = null;
+  delete document.documentElement.dataset.theme;
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Storage blocked - nothing was remembered anyway.
+  }
+  listeners.forEach((listener) => listener());
 }
 
 /**

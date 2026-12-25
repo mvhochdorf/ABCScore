@@ -24,6 +24,17 @@ export type PlaybackListener = {
   onFinished: () => void;
 };
 
+/** A drawn tune with the times abcjs worked out for its notes. */
+type TimedTune = {
+  noteTimings?: { milliseconds?: number; elements?: Element[][] }[];
+};
+
+/** How far into a measure still counts as its beginning, in measures. */
+const MEASURE_START = 0.1;
+
+/** Milliseconds in a second. */
+const MILLISECONDS = 1000;
+
 /** Progress reports per beat, so the position moves smoothly. */
 const BEAT_SUBDIVISIONS = 4;
 
@@ -41,6 +52,9 @@ export class ScorePlayback {
   /** Length of the tune in beats, whatever the tempo. */
   readonly totalBeats: number;
 
+  /** The share of one measure in the whole tune, 0 if that is unknown. */
+  private readonly measureShare: number;
+
   private synth: MidiBuffer | null = null;
   private timer: abcjs.TimingCallbacks | null = null;
   /** The settings the current sound was rendered for. */
@@ -57,10 +71,14 @@ export class ScorePlayback {
   constructor(
     private readonly tune: TuneObject,
     private readonly listener: PlaybackListener,
+    /** Semitones the sound lies above the drawn notes. */
+    private readonly transpose = 0,
   ) {
     this.naturalTempo = tune.getBpm();
     tune.setTiming(this.naturalTempo);
     this.totalBeats = tune.getTotalBeats() ?? 0;
+    this.measureShare =
+      this.totalBeats > 0 ? tune.getBeatsPerMeasure() / this.totalBeats : 0;
   }
 
   /**
@@ -76,7 +94,7 @@ export class ScorePlayback {
     const key = JSON.stringify(settings);
     if (key !== this.renderedFor) {
       this.halt();
-      const synth = await renderSound(this.tune, settings);
+      const synth = await renderSound(this.tune, settings, this.transpose);
       if (command === this.command) {
         this.synth = synth;
         this.timer = this.createTimer(settings.tempo);
@@ -121,6 +139,42 @@ export class ScorePlayback {
     this.position = fraction;
     this.moveTo(fraction);
     this.listener.onProgress(fraction);
+  }
+
+  /**
+   * Jumps to the beginning of a measure next to the position.
+   *
+   * @param direction - -1 for the measure before, 1 for the one after;
+   *   right behind a bar line "before" is the measure that just began
+   */
+  stepMeasure(direction: number): void {
+    const share = this.measureShare;
+    if (share > 0) {
+      const at = this.position / share;
+      const index =
+        direction < 0
+          ? Math.ceil(at - MEASURE_START) - 1
+          : Math.floor(at + MEASURE_START) + 1;
+      const last = Math.max(0, Math.ceil(1 / share - MEASURE_START) - 1);
+      this.seek(Math.min(last, Math.max(0, index)) * share);
+    }
+  }
+
+  /**
+   * Where in the tune a drawn element sounds.
+   *
+   * @param element - something abcjs drew for a note or a rest
+   * @returns the position where it sounds first, from 0 to 1 - null if it
+   *   never sounds, like a bar line
+   */
+  positionOf(element: Element): number | null {
+    const total = (this.tune.getTotalTime() ?? 0) * MILLISECONDS;
+    const event = (this.tune as TimedTune).noteTimings?.find((timing) =>
+      (timing.elements ?? []).flat().includes(element),
+    );
+    return event && total > 0
+      ? Math.min(1, (event.milliseconds ?? 0) / total)
+      : null;
   }
 
   /** Stops everything - the playback is not to be used afterwards. */
@@ -189,12 +243,16 @@ export class ScorePlayback {
 async function renderSound(
   tune: TuneObject,
   settings: PlaybackSettings,
+  transpose: number,
 ): Promise<MidiBuffer> {
   const synth = new abcjs.synth.CreateSynth();
   await synth.init({
     visualObj: tune,
     millisecondsPerMeasure: tune.millisecondsPerMeasure(settings.tempo),
-    options: { voicesOff: [...settings.mutedVoices] },
+    options: {
+      voicesOff: [...settings.mutedVoices],
+      midiTranspose: transpose,
+    },
   });
   await synth.prime();
   return synth;

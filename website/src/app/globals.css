@@ -21,11 +21,11 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --color-paper: #161616;
-    --color-desk: #080808;
-    --color-ink: #ededed;
-    --color-ink-soft: #a0a0a0;
-    --color-line: #323232;
+    --color-paper: #1f1f1f;
+    --color-desk: #181818;
+    --color-ink: #cccccc;
+    --color-ink-soft: #9d9d9d;
+    --color-line: #3c3c3c;
     --color-accent: #d9632f;
     --color-accent-strong: #ee7d49;
   }
@@ -33,13 +33,82 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-paper: #161616;
-  --color-desk: #080808;
-  --color-ink: #ededed;
-  --color-ink-soft: #a0a0a0;
-  --color-line: #323232;
+  --color-paper: #1f1f1f;
+  --color-desk: #181818;
+  --color-ink: #cccccc;
+  --color-ink-soft: #9d9d9d;
+  --color-line: #3c3c3c;
   --color-accent: #d9632f;
   --color-accent-strong: #ee7d49;
+}
+
+/*
+ * The colour to stress things with, where the user chose another one
+ * (see lib/preferences.ts) - a pair each for the light and the dark scheme.
+ */
+:root[data-accent="red"] {
+  --color-accent: light-dark(#b3261e, #e5534b);
+  --color-accent-strong: light-dark(#8c1d18, #f2776f);
+}
+
+:root[data-accent="gold"] {
+  --color-accent: light-dark(#8a6a00, #b8860b);
+  --color-accent-strong: light-dark(#6b5200, #d4a017);
+}
+
+:root[data-accent="teal"] {
+  --color-accent: light-dark(#0f766e, #1fa397);
+  --color-accent-strong: light-dark(#0b5a54, #3dbdb1);
+}
+
+:root[data-accent="blue"] {
+  --color-accent: light-dark(#1d5fb4, #3b82f6);
+  --color-accent-strong: light-dark(#164a8c, #60a5fa);
+}
+
+:root[data-accent="violet"] {
+  --color-accent: light-dark(#6d4bc4, #8b6ff0);
+  --color-accent-strong: light-dark(#5538a3, #a48df5);
+}
+
+:root[data-accent="pink"] {
+  --color-accent: light-dark(#b0307a, #e0559f);
+  --color-accent-strong: light-dark(#8c2561, #ea7ab5);
+}
+
+/*
+ * The look of ABC text in the editor (see lib/editor/abc-highlight.ts),
+ * after EasyABC: the line that starts a tune bold and underlined, the
+ * letters of the fields bold, their values, comments and directives grey
+ * and slanted, dynamics and other decorations pale, bar lines bold and
+ * blue - the music itself stays plain, so it reads calmly.
+ */
+.abc-index {
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.abc-field {
+  color: light-dark(#4f6b3a, #9cc27e);
+  font-weight: 700;
+}
+
+.abc-value,
+.abc-lyric,
+.abc-comment,
+.abc-directive,
+.abc-string {
+  color: var(--color-ink-soft);
+  font-style: italic;
+}
+
+.abc-decoration {
+  color: light-dark(#9a948b, #7d7d7d);
+}
+
+.abc-bar {
+  color: light-dark(#1f3fbf, #6ea8ff);
+  font-weight: 700;
 }
 
 body {
@@ -52,6 +121,33 @@ body {
 .score-sheet .note-playing path {
   fill: var(--color-accent);
   stroke: var(--color-accent);
+}
+
+/* The element the editor has selected (see components/tune-view.tsx). */
+.score-sheet .note-selected,
+.score-sheet .note-selected path {
+  fill: #1d6fd6;
+  stroke: #1d6fd6;
+}
+
+/* The box behind it, so the place is found at a glance. */
+.score-sheet .selection-box {
+  fill: rgb(29 111 214 / 0.22);
+  stroke: #1d6fd6;
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.score-editing .abcjs-note,
+.score-editing .abcjs-rest,
+.score-editing .abcjs-bar {
+  cursor: pointer;
+}
+
+/* Title and composer can be typed right on the sheet. */
+.score-editing .abcjs-title,
+.score-editing .abcjs-composer {
+  cursor: text;
 }
 
 .score-sheet svg {
@@ -1486,4 +1582,39 @@ input[type="range"] {
   .wbs-clap-right {
     animation: none;
   }
+}
+
+/* What is wrong with the ABC text: red for an error (not read at all),
+   amber for a warning (a measure of the wrong length) - under the text, on
+   its line, at the line number and in the list below. */
+.abc-problem-error {
+  --problem: light-dark(#c62828, #f14c4c);
+}
+.abc-problem-warning {
+  --problem: light-dark(#b26a00, #cca700);
+}
+.abc-problem-wave {
+  white-space: pre;
+  text-decoration: underline wavy var(--problem);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  text-decoration-skip-ink: none;
+}
+.abc-problem-band {
+  left: -0.5rem;
+  width: 1000ch;
+  background: color-mix(in srgb, var(--problem) 12%, transparent);
+}
+.abc-problem-text {
+  color: var(--problem);
+}
+
+/* PDF export: the tunes are drawn here, where the screen never shows
+   them, before they are written into the file. */
+.print-root {
+  position: absolute;
+  top: 0;
+  left: -10000px;
+  background: #fff;
+  color: #000;
 }

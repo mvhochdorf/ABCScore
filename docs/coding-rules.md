@@ -25,7 +25,16 @@ Kurz: erst die Tools laufen lassen, inhaltliche Konventionen nach dem Google-Gui
 
 **Ausnahmen** (bewusst in Landessprache):
 
-- nutzersichtbare Texte / UI-Strings und Übersetzungen (z. B. `i18n/translations.ts`)
+- nutzersichtbare Texte / UI-Strings und Übersetzungen
+  (`website/src/lib/i18n/de/*.ts` und `website/src/lib/i18n/translations/*.json`)
+
+Texte des Noteneditors stehen nicht im Komponenten-Code, sondern auf Deutsch in
+`website/src/lib/i18n/de/<bereich>.ts` unter einem Schlüssel (`"shell.menu.file"`).
+Komponenten holen sie mit `const t = useTranslation()` und `t("schluessel")`;
+Modul-Konstanten halten nur den Schlüssel (`MessageKey`). Variable Teile sind
+Lücken wie `{name}` - Sätze nie aus übersetzten Bruchstücken zusammensetzen. Ein
+neuer Schlüssel braucht einen Eintrag in jeder Datei unter `translations/` (ein
+Test prüft das). Der Simulator (`wbs`) ist nicht übersetzt.
 - diese Markdown-Dokumentation im `docs/`-Ordner darf Deutsch sein
 
 ## Namenskonventionen

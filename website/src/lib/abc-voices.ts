@@ -28,6 +28,33 @@ export type VoiceState = VoiceChoice & {
   percussion?: boolean;
 };
 
+/** A stretch of the drawn text that was taken over from the tune as it is. */
+export type CopiedStretch = {
+  /** Where it starts in the drawn text. */
+  drawn: number;
+  /** Where it starts in the tune. */
+  source: number;
+  length: number;
+};
+
+/** The text that is drawn for a tune, and how to get back to the tune. */
+export type DrawnTune = {
+  abc: string;
+  stretches: CopiedStretch[];
+};
+
+/** A line of the tune with the place it starts at. */
+type SourceLine = {
+  text: string;
+  source: number;
+};
+
+/** A piece of a drawn line: copied from a place in the tune, or added. */
+type Part = {
+  text: string;
+  source: number | null;
+};
+
 /** The choices for a voice nobody has touched yet. */
 export const DEFAULT_VOICE_CHOICE: VoiceChoice = {
   hidden: false,
@@ -109,26 +136,41 @@ export function applyVoiceChoices(
   abc: string,
   voices: readonly VoiceState[],
 ): string {
+  return drawVoiceChoices(abc, voices).abc;
+}
+
+/**
+ * Like {@link applyVoiceChoices}, and remembers where the text came from.
+ *
+ * @param abc - the ABC text of one tune
+ * @param voices - the voices of that tune with their choices
+ * @returns the ABC text to draw and play, with its way back to the tune
+ */
+export function drawVoiceChoices(
+  abc: string,
+  voices: readonly VoiceState[],
+): DrawnTune {
   const byId = new Map(voices.map((voice) => [voice.id, voice]));
   const hiddenIds = voices.filter((v) => v.hidden).map((v) => v.id);
-  const lines = abc.split(/\r?\n/);
-  const headerEnd = lines.findIndex((line) => KEY_FIELD.test(line)) + 1;
-  const out: string[] = [];
+  const lines = sourceLines(abc);
+  const headerEnd = lines.findIndex((line) => KEY_FIELD.test(line.text)) + 1;
+  const out: Part[][] = [];
 
   for (const line of lines.slice(0, headerEnd)) {
-    const voice = VOICE_LINE.exec(line);
-    if (SCORE_DIRECTIVE.test(line)) {
-      out.push(withoutVoices(line, hiddenIds));
+    const voice = VOICE_LINE.exec(line.text);
+    if (SCORE_DIRECTIVE.test(line.text)) {
+      const kept = withoutVoices(line.text, hiddenIds);
+      out.push(kept === line.text ? [line] : [added(kept)]);
     } else if (!voice || !byId.get(voice[1])?.hidden) {
-      out.push(line);
+      out.push([line]);
     }
   }
 
   const announced = new Set<string>();
   let current = voices[0]?.id ?? "";
   for (const line of lines.slice(headerEnd)) {
-    const voiceLine = VOICE_LINE.exec(line);
-    const inline = INLINE_VOICE.exec(line);
+    const voiceLine = VOICE_LINE.exec(line.text);
+    const inline = INLINE_VOICE.exec(line.text);
     current = voiceLine?.[1] ?? inline?.[1] ?? current;
     const state = byId.get(current);
     if (!state?.hidden) {
@@ -138,21 +180,91 @@ export function applyVoiceChoices(
         ? DRUM_CHANNEL
         : `MIDI program ${state?.program ?? 0}`;
       if (inline && first) {
-        const rest = line.slice(inline[0].length);
-        out.push(`${inline[0]}[I:${program}]${rest}`);
+        const split = inline[0].length;
+        out.push([
+          { text: line.text.slice(0, split), source: line.source },
+          added(`[I:${program}]`),
+          { text: line.text.slice(split), source: line.source + split },
+        ]);
       } else if (voiceLine && first) {
-        out.push(line, `%%${program}`);
-      } else if (first && line.trim() !== "") {
-        out.push(`%%${program}`, line);
+        out.push([line], [added(`%%${program}`)]);
+      } else if (first && line.text.trim() !== "") {
+        out.push([added(`%%${program}`)], [line]);
       } else {
-        out.push(line);
+        out.push([line]);
       }
-      if (first && line.trim() !== "") {
+      if (first && line.text.trim() !== "") {
         announced.add(current);
       }
     }
   }
-  return out.join("\n");
+  return joined(out);
+}
+
+/**
+ * Where a place of the drawn text stands in the tune it was made from.
+ *
+ * @param tune - the drawn text with its way back
+ * @param position - a character position in the drawn text
+ * @returns the position in the tune - null for text that was added
+ */
+export function toSource(tune: DrawnTune, position: number): number | null {
+  const stretch = tune.stretches.find(
+    (copied) =>
+      copied.drawn <= position && position <= copied.drawn + copied.length,
+  );
+  return stretch ? stretch.source + position - stretch.drawn : null;
+}
+
+/**
+ * Where a place of the tune stands in the text drawn from it.
+ *
+ * @param tune - the drawn text with its way back
+ * @param position - a character position in the tune
+ * @returns the position in the drawn text - null inside a hidden voice
+ */
+export function toDrawn(tune: DrawnTune, position: number): number | null {
+  const stretch = tune.stretches.find(
+    (copied) =>
+      copied.source <= position && position <= copied.source + copied.length,
+  );
+  return stretch ? stretch.drawn + position - stretch.source : null;
+}
+
+/** The lines of a tune with the place each starts at. */
+function sourceLines(abc: string): SourceLine[] {
+  const lines: SourceLine[] = [];
+  let start = 0;
+  for (const text of abc.split("\n")) {
+    lines.push({ text: text.replace(/\r$/, ""), source: start });
+    start += text.length + 1;
+  }
+  return lines;
+}
+
+/** A piece of text the tune does not have. */
+function added(text: string): Part {
+  return { text, source: null };
+}
+
+/** Puts the lines together and notes where the copied pieces ended up. */
+function joined(lines: readonly Part[][]): DrawnTune {
+  const stretches: CopiedStretch[] = [];
+  let abc = "";
+  lines.forEach((parts, index) => {
+    abc += index > 0 ? "\n" : "";
+    for (const part of parts) {
+      if (part.source !== null) {
+        stretches.push({
+          drawn: abc.length,
+          source: part.source,
+          length: part.text.length,
+        });
+      }
+      abc += part.text;
+    }
+  });
+  return { abc, stretches };
 }
 
 /** A score directive without the given voice ids. */

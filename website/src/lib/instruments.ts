@@ -1,9 +1,9 @@
 /**
- * The instruments a voice can be played with.
+ * The instruments of the brass players in the simulator - the note editor
+ * offers all of General MIDI (see general-midi.ts).
  *
  * @module
  */
-
 /** An instrument on offer. */
 export type InstrumentChoice = {
   /** General MIDI program number of the sound. */

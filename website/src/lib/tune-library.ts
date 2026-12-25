@@ -11,6 +11,8 @@ export type Tune = {
   id: string;
   /** Path of the file inside the tunes folder, with forward slashes. */
   fileName: string;
+  /** Which tune of its file it is, counting from 0. */
+  index: number;
   /** Title from the tune, or the file name if it has none. */
   title: string;
   /** Composer from the tune, empty if it names none. */
@@ -18,6 +20,32 @@ export type Tune = {
   /** The ABC text of this tune alone. */
   abc: string;
 };
+
+/** A file of the collection with the tunes it holds. */
+export type TuneFileNode = {
+  /** The name of the file, without the folders it lies in. */
+  name: string;
+  /** Path of the file inside the tunes folder, with forward slashes. */
+  path: string;
+  tunes: Tune[];
+};
+
+/** A folder of the collection with what lies in it. */
+export type TuneFolderNode = {
+  name: string;
+  /** Path inside the tunes folder, ending in a slash - empty for the top. */
+  path: string;
+  folders: TuneFolderNode[];
+  files: TuneFileNode[];
+};
+
+/** What the name of a file with ABC tunes ends in. */
+export const ABC_EXTENSION = ".abc";
+
+/** What a new tune holds: four measures of quarter rests to write over. */
+const EMPTY_MEASURES = Array.from({ length: 4 }, () => "z2 z2 z2 z2").join(
+  " | ",
+);
 
 /** Starts every tune of a file. */
 const TUNE_START = /^X:/m;
@@ -44,6 +72,7 @@ export function tunesOfFile(fileName: string, text: string): Tune[] {
     return {
       id: `${fileName}#${index}`,
       fileName,
+      index,
       title: header.title || fileName,
       composer: header.composer,
       abc,
@@ -85,6 +114,120 @@ export function sortTunes(tunes: readonly Tune[]): Tune[] {
       a.title.localeCompare(b.title, "de", { numeric: true }) ||
       a.id.localeCompare(b.id),
   );
+}
+
+/**
+ * Arranges tunes the way their files lie in folders.
+ *
+ * @param tunes - the tunes, each with the path of its file
+ * @param folders - folders to show although they hold no tune, as paths
+ *   ending in a slash
+ * @returns the top folder - folders first, everything sorted by name, the
+ *   tunes of a file in the order of the file
+ */
+export function tuneTree(
+  tunes: readonly Tune[],
+  folders: readonly string[] = [],
+): TuneFolderNode {
+  const root: TuneFolderNode = { name: "", path: "", folders: [], files: [] };
+  for (const tune of tunes) {
+    const names = tune.fileName.split("/");
+    const folder = folderAt(root, names.slice(0, -1));
+    let file = folder.files.find((other) => other.path === tune.fileName);
+    if (!file) {
+      file = { name: names.at(-1) ?? "", path: tune.fileName, tunes: [] };
+      folder.files.push(file);
+    }
+    file.tunes.push(tune);
+  }
+  for (const path of folders) {
+    folderAt(root, path.split("/").filter(Boolean));
+  }
+  sortFolder(root);
+  return root;
+}
+
+/**
+ * Puts a changed tune back into the text of its file.
+ *
+ * @param text - the content of the file, may hold several tunes
+ * @param index - which of its tunes changed, counting from 0
+ * @param abc - the new ABC text of that tune
+ * @returns the file with that tune replaced and everything else as it was
+ */
+export function replaceTune(text: string, index: number, abc: string): string {
+  const parts = text.replace(BYTE_ORDER_MARK, "").split(TUNE_BOUNDARY);
+  let count = -1;
+  const replaced = parts.map((part) => {
+    count += TUNE_START.test(part) ? 1 : 0;
+    const hit = TUNE_START.test(part) && count === index;
+    // An empty line keeps the tune apart from the next one in the file.
+    return hit
+      ? `${abc.trimEnd()}\n${/\n\s*\n$/.test(part) ? "\n" : ""}`
+      : part;
+  });
+  return TUNE_START.test(text.replace(BYTE_ORDER_MARK, ""))
+    ? replaced.join("")
+    : `${abc.trimEnd()}\n`;
+}
+
+/**
+ * A file name for a new tune.
+ *
+ * @param title - the title of the tune
+ * @param taken - the file names there are already, compared without case
+ * @returns a name ending in `.abc` that is not taken
+ */
+export function fileNameFor(title: string, taken: readonly string[]): string {
+  const base =
+    normalize(title)
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "stueck";
+  const used = new Set(taken.map((name) => name.toLowerCase()));
+  let name = `${base}${ABC_EXTENSION}`;
+  for (let number = 2; used.has(name); number++) {
+    name = `${base}-${number}${ABC_EXTENSION}`;
+  }
+  return name;
+}
+
+/**
+ * The ABC text a new tune starts with: four empty measures.
+ *
+ * @param title - the title of the tune
+ * @returns the ABC text
+ */
+export function newTuneAbc(title: string): string {
+  return `X:1\nT:${title.trim()}\nM:4/4\nL:1/8\nQ:1/4=100\nK:C\n${EMPTY_MEASURES} |]\n`;
+}
+
+/** The folder a chain of names leads to, made on the way where missing. */
+function folderAt(
+  root: TuneFolderNode,
+  names: readonly string[],
+): TuneFolderNode {
+  let folder = root;
+  for (const name of names) {
+    let next = folder.folders.find((other) => other.name === name);
+    if (!next) {
+      next = { name, path: `${folder.path}${name}/`, folders: [], files: [] };
+      folder.folders.push(next);
+    }
+    folder = next;
+  }
+  return folder;
+}
+
+/** Sorts a folder and all below it by name, the way a file explorer does. */
+function sortFolder(folder: TuneFolderNode): void {
+  const byName = (a: { name: string }, b: { name: string }): number =>
+    a.name.localeCompare(b.name, "de", { numeric: true });
+  folder.folders.sort(byName);
+  folder.files.sort(byName);
+  for (const file of folder.files) {
+    file.tunes.sort((a, b) => a.index - b.index);
+  }
+  folder.folders.forEach(sortFolder);
 }
 
 /** The tunes of a file, each starting at its `X:` field. */

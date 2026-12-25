@@ -42,6 +42,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "docs/api/**",
+    // Rust shell of the desktop program and its build output:
+    "src-tauri/**",
   ]),
 ]);
 

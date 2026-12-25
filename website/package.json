@@ -1,9 +1,10 @@
 {
   "name": "abc-score",
   "version": "0.1.0",
+  "license": "GPL-3.0-only",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 3010",
+    "dev": "next dev -p 3000",
     "build": "next build",
     "lint": "eslint",
     "lint:fix": "eslint --fix",
@@ -12,16 +13,25 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "next typegen && tsc --noEmit",
-    "deps:check": "npm outdated"
+    "deps:check": "npm outdated",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build",
+    "desktop:web": "next build && node -e \"require('node:fs').rmSync('out/wbs',{recursive:true,force:true})\""
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
     "abcjs": "^6.7.3",
+    "fflate": "^0.8.4",
+    "isomorphic-git": "^1.45.16",
+    "jspdf": "^4.2.1",
     "next": "16.3.4",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "svg2pdf.js": "^2.10.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

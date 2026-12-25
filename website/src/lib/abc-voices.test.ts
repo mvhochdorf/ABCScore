@@ -7,7 +7,14 @@ import * as abcjs from "abcjs";
 import { describe, expect, it } from "vitest";
 import { parseAbcHeader } from "./abc-header";
 import type { VoiceChoice, VoiceState } from "./abc-voices";
-import { applyVoiceChoices, mutedIndexes, resolveVoices } from "./abc-voices";
+import {
+  applyVoiceChoices,
+  drawVoiceChoices,
+  mutedIndexes,
+  resolveVoices,
+  toDrawn,
+  toSource,
+} from "./abc-voices";
 
 const TRIO = `X:1
 T:Trio
@@ -170,5 +177,37 @@ describe("applyVoiceChoices", () => {
     );
     expect(abc).not.toContain("CDEF");
     expect(tracksOf(abc)).toEqual(["-:71"]);
+  });
+});
+
+describe("drawVoiceChoices", () => {
+  it("finds every note of a shown voice back in the tune", () => {
+    const drawn = drawVoiceChoices(
+      TRIO,
+      voicesOf(TRIO, { "2. Stimme": { hidden: true } }),
+    );
+    const place = drawn.abc.indexOf("C,4");
+    const source = toSource(drawn, place);
+    expect(source).toBe(TRIO.indexOf("C,4"));
+    expect(toDrawn(drawn, TRIO.indexOf("C,4"))).toBe(place);
+  });
+
+  it("knows no place for added text or hidden voices", () => {
+    const drawn = drawVoiceChoices(
+      TRIO,
+      voicesOf(TRIO, { "2. Stimme": { hidden: true } }),
+    );
+    expect(toSource(drawn, drawn.abc.indexOf("%%MIDI") + 2)).toBeNull();
+    expect(toDrawn(drawn, TRIO.indexOf("E F G A") + 2)).toBeNull();
+  });
+
+  it("looks past an instrument set inside a line", () => {
+    const tune = "X:1\nK:C\n[V:1] C D E F |\n[V:2] E F G A |\n";
+    const drawn = drawVoiceChoices(tune, voicesOf(tune));
+    const place = drawn.abc.indexOf("E F G A");
+    expect(toSource(drawn, place)).toBe(tune.indexOf("E F G A"));
+    expect(toDrawn(drawn, tune.indexOf("C D E F"))).toBe(
+      drawn.abc.indexOf("C D E F"),
+    );
   });
 });
